@@ -49,3 +49,36 @@ jobs:
           context: .
           push: true
           tags: ghcr.io/${{ github.repository }}:latest
+
+  deploy:
+    name: 部署验证 (deploy)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull the image built in the previous stage
+        run: docker pull ghcr.io/${{ github.repository }}:latest
+
+      - name: Deploy - run the container on port 3000
+        run: |
+          docker run -d --rm -p 3000:3000 --name nodejs-sample ghcr.io/${{ github.repository }}:latest
+          sleep 3
+          docker ps --filter name=nodejs-sample
+
+      - name: Verify the deployed application
+        run: |
+          echo "GET /fib?n=10 => $(curl -s http://localhost:3000/fib?n=10)"
+          curl -sf http://localhost:3000/fib?n=10 | grep -q '^55$' && echo "deployment verified"
+
+      - name: Stop the container
+        if: always()
+        run: docker rm -f nodejs-sample 2>/dev/null || true
